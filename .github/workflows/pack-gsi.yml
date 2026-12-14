@@ -119,7 +119,10 @@ jobs:
 
           # Layout of the image root (system-as-root GSI: /system/bin/..., some
           # legacy images: /bin/...).
-          debugfs -R "ls -l /" "$IMG" 2>/dev/null | head -30 | tee root-listing.txt
+          debugfs -R "ls -l /" "$IMG" 2>/dev/null | tee root-listing.txt
+          debugfs -R "stat /system" "$IMG" 2>&1 | head -8
+          debugfs -R "ls -l /system" "$IMG" 2>/dev/null | head -20
+          debugfs -R "ls /system/bin" "$IMG" 2>/dev/null | head -10
 
           # Which ABIs does this GSI ship?  The vendor.img of this handset is
           # 32-bit (Android 14, VNDK 34), so a 64-bit-only system image cannot
@@ -164,7 +167,7 @@ jobs:
           set -euxo pipefail
           rm -rf ziproot
           mkdir -p ziproot/META-INF/com/google/android
-          cp "$IMG" ziproot/system.img.xz
+          cp "$GSI_FILE" ziproot/system.img.xz
           cp "$BOOTIMG" ziproot/boot.img
 
           cat > ziproot/META-INF/com/google/android/update-binary <<'SCRIPT'

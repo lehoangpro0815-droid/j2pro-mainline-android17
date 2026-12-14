@@ -11,11 +11,10 @@ is the author's own public repository:
   `8bb699b74290241cd47617184f13006bc215e1a4`
 * fork of <https://github.com/msm89x7-mainline/linux>
 
-A byte-identical mirror of that commit (same tree, no patches) is attached to
-the `source-7.1.3` release of this repository:
-
-* `linux_j2y18lte-msm89x7-7.1.3.zip`
-* `sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730`
+The archive of exactly that commit is
+<https://github.com/youheng7185/linux_j2y18lte/archive/8bb699b74290241cd47617184f13006bc215e1a4.tar.gz>.
+No kernel source is hosted in this repository: GPL-2.0 only requires the source
+to be publicly available, and the upstream repository above is it.
 
 The build workflow (`build.yml`, step *Fetch kernel source*) shallow-clones the
 repository, checks out the pinned commit and verifies `git rev-parse HEAD`, then

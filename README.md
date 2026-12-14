@@ -14,9 +14,11 @@ own repository at one pinned commit:
   `msm8917-samsung-j2y18lte` DTS, SM5703 PMIC/charger/fuelgauge/vibrator,
   A96T316AU touchkey, EA8061S/AMS498QV01 panel and the msm8917 defconfig)
 
-A byte-identical mirror of the same commit is attached to the `source-7.1.3`
-release of this repository, for use when GitHub is unreachable from the build.
+The archive of exactly that commit is
+`https://github.com/youheng7185/linux_j2y18lte/archive/8bb699b74290241cd47617184f13006bc215e1a4.tar.gz`.
 The workflow never edits a source file — it only generates `.config`.
+No kernel source is hosted in this repository; the upstream repo above is the
+corresponding source.
 
 ## What the workflow produces
 
@@ -116,18 +118,19 @@ or flash `vendor.img` to the vendor partition yourself before/after the zip.
   branch `msm89x7/7.1.3`, commit
   `8bb699b74290241cd47617184f13006bc215e1a4`
 
-  (fork của <https://github.com/msm89x7-mainline/linux>). Bản sao y hệt commit
-  đó cũng nằm ở release `source-7.1.3` của repo này:
+  (fork của <https://github.com/msm89x7-mainline/linux>). File nguồn của đúng
+  commit đó:
 
-  `linux_j2y18lte-msm89x7-7.1.3.zip`
-  `sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730`
+  `https://github.com/youheng7185/linux_j2y18lte/archive/8bb699b74290241cd47617184f13006bc215e1a4.tar.gz`
+
+  Repo này **không** lưu/host source kernel — nguồn tương ứng là repo upstream
+  ở trên (GPL chỉ cần nguồn công khai, đúng commit; không cần bản mirror).
 
   Workflow chỉ sinh `.config` từ `arch/arm64/configs/msm8917_defconfig` +
   `config/android17.fragment`, nên toàn bộ header bản quyền/SPDX của tác giả gốc
   còn nguyên.
 * Khi chia sẻ `boot.img`/zip flash, **phải kèm nguồn tương ứng**: giữ file
-  `GPL-SOURCE.txt` (workflow nhúng sẵn trong zip) trỏ về repo + commit trên,
-  hoặc chính link release `source-7.1.3`.
+  `GPL-SOURCE.txt` (workflow nhúng sẵn trong zip) trỏ về repo + commit trên.
 * **Tên dev & nguồn của dev đó** (đầy đủ ở [`CREDITS.md`](CREDITS.md)):
   * **youheng7185** (`lapchong`) — maintainer của
     `github.com/youheng7185/linux_j2y18lte`, viết phần lớn port j2y18lte

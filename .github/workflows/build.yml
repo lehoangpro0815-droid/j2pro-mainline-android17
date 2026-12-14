@@ -69,8 +69,8 @@ jobs:
           # The kernel is a third-party GPL-2.0 tree.  It is cloned from its own
           # public repository and checked out at one exact commit; no file in it
           # is patched, so every upstream copyright/license header stays intact.
-          # (A byte-identical mirror of the same commit is also attached to the
-          #  source-7.1.3 release of this repo.)
+          # No kernel source copy is hosted in this repository: the upstream
+          # repo/commit is the corresponding source (GPL only requires that).
           git clone --quiet --depth 1 --branch "$KERNEL_REF" "$KERNEL_REPO" "$SRC"
           cd "$SRC"
           if [ "$(git rev-parse HEAD)" != "$KERNEL_COMMIT" ]; then
@@ -189,6 +189,7 @@ jobs:
       - name: Source information (GPL)
         env:
           KERNEL_COMMIT: ${{ inputs.kernel_commit }}
+          KERNEL_REPO: ${{ inputs.kernel_repo }}
         run: |
           set -euxo pipefail
           {
@@ -208,10 +209,8 @@ jobs:
             echo "(Linux 7.1.3 + MSM8916/8917/8937 mainline support); see its CREDITS"
             echo "and per-file copyright headers for the full authorship chain."
             echo
-            echo "Mirror of the identical tree (same commit, extra convenience only):"
-            echo "  $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/source-$KVER"
-            echo "  linux_j2y18lte-msm89x7-7.1.3.zip"
-            echo "  sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730"
+            echo "Source archive of exactly that commit (git archive, upstream):"
+            echo "  $KERNEL_REPO/archive/$KERNEL_COMMIT.tar.gz"
             echo
             echo "No source file was modified by this build.  The only file generated"
             echo "into the tree is .config, produced from"

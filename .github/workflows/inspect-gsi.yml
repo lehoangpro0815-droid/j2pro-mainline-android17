@@ -1,0 +1,162 @@
+name: Inspect the LineageOS 24 GSI (layout, ABIs, HALs)
+
+# Read-only diagnostics for the upstream GSI: what does the system image ship
+# itself, and what has to come from /vendor?  Downloads the same asset as
+# pack-gsi.yml, verifies its sha256 and prints listings for
+#   /system/lib(64)/hw   - HAL implementations inside the system image
+#   /system/etc/vintf    - HALs the system declares it provides/requires
+#   /system/bin          - *-service binaries
+#   /system/apex         - APEX modules (some HALs ship as APEX)
+# Nothing is built, published or uploaded except a small log artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      gsi_url:
+        description: "URL of the GSI .img.xz"
+        required: false
+        default: "https://github.com/eyzner/LineageOS-GSI/releases/download/lineage-24.0-20261210/lineage-24.0-20261210-UNOFFICIAL-EXT4-arm64_buN4.img.xz"
+      gsi_sha256:
+        description: "Expected sha256 of the .img.xz (empty = read SHA256SUMS.txt next to it)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          preinstalled-runtimes: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install tools
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl e2fsprogs file xz-utils
+
+      - name: Download GSI and verify checksum
+        env:
+          GSI_URL: ${{ inputs.gsi_url }}
+          GSI_SHA256: ${{ inputs.gsi_sha256 }}
+        run: |
+          set -euxo pipefail
+          mkdir -p gsi
+          base="${GSI_URL%/*}"; file="${GSI_URL##*/}"
+          curl -L --fail --retry 3 -o "gsi/$file" "$GSI_URL"
+          if [ -z "$GSI_SHA256" ]; then
+            curl -L --fail --retry 3 -o gsi/SHA256SUMS.txt "$base/SHA256SUMS.txt"
+            GSI_SHA256="$(awk -v f="$file" '$2 == f { print $1 }' gsi/SHA256SUMS.txt)"
+          fi
+          test -n "$GSI_SHA256"
+          echo "$GSI_SHA256  gsi/$file" | sha256sum -c -
+          echo "GSI_FILE=gsi/$file" >> "$GITHUB_ENV"
+          echo "GSI_SHA256=$GSI_SHA256" >> "$GITHUB_ENV"
+
+      - name: Decompress
+        run: |
+          set -euxo pipefail
+          xz -T0 -dk "$GSI_FILE"
+          IMG="${GSI_FILE%.xz}"
+          echo "IMG=$IMG" >> "$GITHUB_ENV"
+          file "$IMG"
+          ls -l "$IMG"
+
+      - name: List the interesting directories
+        run: |
+          set -euxo pipefail
+          dump() {
+            echo
+            echo "### $1"
+            debugfs -R "ls -l $1" "$IMG" 2>/dev/null | sed 's/^ *//' || echo "(missing)"
+          }
+          {
+            dump /
+            dump /system
+            dump /system/lib64/hw
+            dump /system/lib/hw
+            dump /system/etc/vintf
+            dump /system/apex
+            dump /vendor
+            dump /system_ext
+            for d in /system/lib64 /system/lib; do
+              echo
+              echo "### $d (only *hal*, *hw*, linker*, libc*)"
+              debugfs -R "ls $d" "$IMG" 2>/dev/null \
+                | grep -iE 'hal|hw|linker|libc\.so|vndk' || echo "(none)"
+            done
+            echo
+            echo "### /system/bin (service binaries)"
+            debugfs -R "ls /system/bin" "$IMG" 2>/dev/null | grep -iE 'service|hal|vndk' || echo "(none)"
+          } | tee listings.txt
+
+      - name: ABI of the system userspace
+        run: |
+          set -euxo pipefail
+          probe() {
+            out="/tmp/$(echo "$1" | tr '/' '_')"
+            rm -f "$out"
+            debugfs -R "dump $1 $out" "$IMG" >/dev/null 2>&1 || true
+            if [ -s "$out" ]; then
+              printf '%-48s %s\n' "$1" "$(file -b "$out")"
+            else
+              printf '%-48s %s\n' "$1" "MISSING"
+            fi
+          }
+          {
+            probe /system/bin/linker64
+            probe /system/bin/linker
+            probe /system/bin/init
+            probe /system/bin/surfaceflinger
+            probe /system/lib64/libc.so
+            probe /system/lib/libc.so
+            probe /system/lib64/libhidlbase.so
+            probe /system/lib64/vndk-sp/libc++.so
+            for f in $(debugfs -R "ls /system/lib64/hw" "$IMG" 2>/dev/null | head -40); do
+              probe "/system/lib64/hw/$f"
+            done
+          } | tee abi.txt
+
+      - name: Summarise
+        run: |
+          set -euxo pipefail
+          {
+            echo "## GSI inspection"
+            echo
+            echo "sha256 of the .xz: \`$GSI_SHA256\`"
+            echo
+            echo '### HAL implementations shipped inside /system'
+            echo '```'
+            debugfs -R "ls /system/lib64/hw" "$IMG" 2>/dev/null | wc -l
+            debugfs -R "ls /system/lib64/hw" "$IMG" 2>/dev/null | head -40
+            echo '```'
+            echo '### /system/etc/vintf'
+            echo '```'
+            debugfs -R "ls /system/etc/vintf" "$IMG" 2>/dev/null || true
+            echo '```'
+            echo '### ABI'
+            echo '```'
+            head -12 abi.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload listings
+        uses: actions/upload-artifact@v4
+        with:
+          name: gsi-inspection
+          path: |
+            listings.txt
+            abi.txt

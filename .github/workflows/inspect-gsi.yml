@@ -88,6 +88,8 @@ jobs:
             dump /system
             dump /system/lib64/hw
             dump /system/lib/hw
+            dump /system/lib64
+            dump /system/bin
             dump /system/etc/vintf
             dump /system/apex
             dump /vendor
@@ -109,7 +111,8 @@ jobs:
           probe() {
             out="/tmp/$(echo "$1" | tr '/' '_')"
             rm -f "$out"
-            debugfs -R "dump $1 $out" "$IMG" >/dev/null 2>&1 || true
+            # keep stderr: "File not found by ext2_lookup" vs a real dump error
+            debugfs -R "dump $1 $out" "$IMG" >/dev/null 2>>dump-errors.txt || true
             if [ -s "$out" ]; then
               printf '%-48s %s\n' "$1" "$(file -b "$out")"
             else
@@ -128,6 +131,9 @@ jobs:
             for f in $(debugfs -R "ls /system/lib64/hw" "$IMG" 2>/dev/null | head -40); do
               probe "/system/lib64/hw/$f"
             done
+            echo
+            echo "### debugfs stderr"
+            sort -u dump-errors.txt 2>/dev/null | head -20 || true
           } | tee abi.txt
 
       - name: Summarise

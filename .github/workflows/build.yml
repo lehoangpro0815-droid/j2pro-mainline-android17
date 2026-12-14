@@ -111,9 +111,7 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$SRC"
-          make -j"$(nproc)" \
-            arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb \
-            Image.gz modules
+          make -j"$(nproc)" Image.gz modules dtbs
           ls -l arch/arm64/boot/Image.gz \
                 arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb
 

@@ -1,34 +1,42 @@
 #!/usr/bin/env python3
 """Build a Samsung/Qualcomm QCDT dtb.img for j2y18lte from a mainline DTB.
 
-The stock SM-J250F boot.img (and the dtb.img extracted from it) contains a
-"QCDT" table whose payload is split into five 0x37000-byte slots starting at
-offset 0x800.  Samsung's bootloader picks a slot by msm-id/board-id and hands
-it to the kernel; it does not inspect the payload itself.
+The stock SM-J250F boot.img (and the dtb.img extracted from it) starts with a
+"QCDT" table, followed by five separately page-aligned FDT blobs (the stock
+device trees for the different board/SoC revisions).  Samsung's bootloader
+picks the entry matching the handset and hands that blob to the kernel; the
+table itself is not checksummed against the payload.
 
-So the safest way to keep that bootloader happy is to keep the stock table
-byte-for-byte and only replace the payload of every slot with our own
-compiled DTB (zero padded).  The result has exactly the same size and the
-same table as the stock image.
+The safest way to keep that bootloader happy is therefore to keep the stock
+table byte-for-byte and only replace the payload of each FDT region with our
+own compiled DTB (zero padded).  The offsets and sizes stay exactly as the
+stock image had them, and the resulting file has the same size as stock.
 """
 
 import argparse
 import os
 import struct
 
-SLOT_START = 0x800
-SLOT_SIZE = 0x37000
-SLOT_COUNT = 5
+FDT_MAGIC = b"\xd0\x0d\xfe\xed"
 
 
-def slot_offsets(total):
-    offs = [SLOT_START + i * SLOT_SIZE for i in range(SLOT_COUNT)]
-    if offs[-1] + SLOT_SIZE != total:
-        raise SystemExit(
-            f"unexpected stock dtb.img size {total:#x}; expected "
-            f"{offs[-1] + SLOT_SIZE:#x}"
-        )
-    return offs
+def fdt_regions(buf):
+    """Return [(start, end), ...] for every FDT blob in the QCDT payload."""
+    starts = []
+    i = 0
+    while True:
+        i = buf.find(FDT_MAGIC, i)
+        if i < 0:
+            break
+        if i % 4 == 0:
+            totalsize = struct.unpack(">I", buf[i + 4:i + 8])[0]
+            if 0 < totalsize <= len(buf) - i:
+                starts.append(i)
+        i += 4
+    if not starts:
+        raise SystemExit("no FDT blobs found in the template")
+    bounds = starts + [len(buf)]
+    return list(zip(starts, bounds[1:]))
 
 
 def main():
@@ -44,21 +52,24 @@ def main():
         raise SystemExit(f"{args.template} is not a QCDT image")
 
     dtb = open(args.dtb, "rb").read()
-    if dtb[:4] != b"\xd0\x0d\xfe\xed":
+    if dtb[:4] != FDT_MAGIC:
         raise SystemExit(f"{args.dtb} is not a flattened device tree")
-    if len(dtb) > SLOT_SIZE:
-        raise SystemExit(
-            f"DTB is {len(dtb)} bytes, larger than the {SLOT_SIZE}-byte slot"
-        )
 
-    for off in slot_offsets(len(template)):
-        template[off:off + SLOT_SIZE] = dtb + b"\x00" * (SLOT_SIZE - len(dtb))
+    regions = fdt_regions(bytes(template))
+    print("stock FDT regions:",
+          ", ".join(f"{s:#x}..{e:#x} ({e - s:#x})" for s, e in regions))
+    for start, end in regions:
+        if len(dtb) > end - start:
+            raise SystemExit(
+                f"DTB is {len(dtb)} bytes, larger than region {start:#x}..{end:#x}"
+            )
+        template[start:end] = dtb + b"\x00" * (end - start - len(dtb))
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "wb") as f:
         f.write(template)
     print(f"wrote {args.out}: {len(template)} bytes, "
-          f"{SLOT_COUNT} slots filled with a {len(dtb)}-byte DTB")
+          f"{len(regions)} regions filled with a {len(dtb)}-byte DTB")
 
 
 if __name__ == "__main__":

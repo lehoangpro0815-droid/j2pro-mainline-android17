@@ -53,9 +53,16 @@ jobs:
           set -euxo pipefail
           gh release download "source-$KVER" --repo "$GITHUB_REPOSITORY" \
             --pattern '*.zip' --dir . --clobber
+          # Pin the exact third-party kernel tree this build corresponds to.
+          echo "b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730  linux_j2y18lte-msm89x7-7.1.3.zip" \
+            | sha256sum -c -
           unzip -q linux_j2y18lte-*.zip
           test -d "$SRC"
           du -sh "$SRC"
+          # Nothing in the source tree is edited by this workflow: the only
+          # change is the generated .config, so the release asset is the
+          # complete corresponding source for the resulting binaries.
+          find "$SRC" -type f | wc -l
 
       - name: Configure kernel (msm8917_defconfig + android17.fragment)
         run: |
@@ -167,13 +174,44 @@ jobs:
         run: |
           set -euxo pipefail
           {
-            echo "Linux kernel: $KVER (GPL-2.0)"
-            echo "source asset: source-$KVER on $GITHUB_REPOSITORY releases"
-            echo "config: msm8917_defconfig + config/android17.fragment"
-            echo "kernel release: $(cat build-kernelrelease.txt)"
-            echo "workflow commit: $GITHUB_SHA"
-            echo "toolchain: $(aarch64-linux-gnu-gcc --version | head -1)"
+            echo "GPL-2.0 corresponding source notice"
+            echo "==================================="
+            echo
+            echo "This boot image contains a Linux kernel built from a third-party"
+            echo "kernel tree that is distributed under GPL-2.0 only.  The exact"
+            echo "source of the kernel in this artifact is the release asset"
+            echo "  $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/source-$KVER"
+            echo "  linux_j2y18lte-msm89x7-7.1.3.zip"
+            echo "  sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730"
+            echo
+            echo "No source file in that tree was modified by this build; only the"
+            echo "kernel configuration below was generated from"
+            echo "  arch/arm64/configs/msm8917_defconfig + config/android17.fragment"
+            echo "so all upstream copyright/license headers are intact."
+            echo
+            echo "Provenance / credits: Linux 7.1.3 (kernel.org), msm8916-mainline"
+            echo "MSM8916/8917/8937 support, j2y18lte DTS (c) 2023 Barnabas Czeman,"
+            echo "Samsung GPL-2.0 derived SM5703/A96T316AU/EA8061S drivers,"
+            echo "Rust init and boot image packer from"
+            echo "  https://github.com/lehoangpro0815-droid/android16-j2pro"
+            echo
+            echo "Config:       msm8917_defconfig + config/android17.fragment"
+            echo "Kernel release: $(cat build-kernelrelease.txt)"
+            echo "Workflow commit: $GITHUB_SHA"
+            echo "Toolchain:    $(aarch64-linux-gnu-gcc --version | head -1)"
           } | tee build/SOURCE-INFO.txt
+
+      - name: Embed GPL source notice in the flashable zip
+        run: |
+          set -euxo pipefail
+          python3 - <<'EOF'
+          import zipfile
+          zpath = 'build/boot-mainline-j2y18lte.zip'
+          with zipfile.ZipFile(zpath, 'a', zipfile.ZIP_DEFLATED) as z:
+              z.write('build/SOURCE-INFO.txt', arcname='GPL-SOURCE.txt')
+          with zipfile.ZipFile(zpath) as z:
+              print('\n'.join(z.namelist()))
+          EOF
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

@@ -58,7 +58,30 @@ pinctrl, RPM regulators, WCNSS wifi/bt, modem, CAMSS, mdss panel, touch, sensors
   heaps + tinyalsa), which is exactly the "Display/Audio: in progress" work of
   the Android 16 bring-up.
 
+## Ghi công & tuân thủ GPL (quan trọng)
+
+* Kernel trong `boot.img` là **GPL-2.0** và được build từ **cây kernel của người
+  khác**, không phải viết trong repo này. Cây nguồn đó được phát hành nguyên vẹn
+  (không sửa một file nguồn nào) ở release:
+
+  `source-7.1.3` → `linux_j2y18lte-msm89x7-7.1.3.zip`
+  `sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730`
+
+  Workflow chỉ sinh `.config` từ `arch/arm64/configs/msm8917_defconfig` +
+  `config/android17.fragment`, nên toàn bộ header bản quyền/SPDX của tác giả gốc
+  còn nguyên.
+* Khi chia sẻ `boot.img`/zip flash, **phải kèm nguồn tương ứng**: giữ file
+  `GPL-SOURCE.txt` (workflow nhúng sẵn trong zip) trỏ về release trên, hoặc
+  chính link release đó.
+* Ghi công: Linux 7.1.3 (kernel.org), dự án **msm8916-mainline** (MSM8916/8917/
+  8937), DTS j2y18lte © 2023 **Barnabas Czeman**, các driver SM5703/A96T316AU/
+  EA8061S gốc Samsung (GPL-2.0), init Rust + packer từ
+  `lehoangpro0815-droid/android16-j2pro`. Chi tiết ở [`CREDITS.md`](CREDITS.md).
+* **Không** phát hành `vendor.img` (blob độc quyền Samsung/Qualcomm) và không
+  phát hành system image AOSP/LineageOS trong repo này.
+
 ## License
 
-Kernel: GPL-2.0. Source: `source-7.1.3` release asset of this repository.
-Build scripts/packers: MIT/Apache-2.0 as in the upstream bring-up repo.
+* Kernel và các file phái sinh từ kernel: **GPL-2.0** (xem [`LICENSE`](LICENSE)).
+* `tools/mkdtbimg.py`, workflow, tài liệu: GPL-2.0.
+* Rust init / boot packer: MIT/Apache-2.0 theo repo upstream `android16-j2pro`.

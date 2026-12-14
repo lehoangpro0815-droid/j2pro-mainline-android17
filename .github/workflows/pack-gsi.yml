@@ -117,10 +117,15 @@ jobs:
           print("OK: ext4 image fits the system partition")
           EOF
 
+          # Layout of the image root (system-as-root GSI: /system/bin/..., some
+          # legacy images: /bin/...).
+          debugfs -R "ls -l /" "$IMG" 2>/dev/null | head -30 | tee root-listing.txt
+
           # Which ABIs does this GSI ship?  The vendor.img of this handset is
           # 32-bit (Android 14, VNDK 34), so a 64-bit-only system image cannot
           # execute any of its HALs.
-          for f in system/bin/linker system/bin/linker64 system/lib/libc.so system/lib64/libc.so; do
+          for f in system/bin/linker system/bin/linker64 system/lib/libc.so system/lib64/libc.so \
+                   bin/linker bin/linker64 lib/libc.so lib64/libc.so; do
             out="/tmp/$(echo "$f" | tr '/' '_').abi"
             rm -f "$out"
             debugfs -R "dump /$f $out" "$IMG" >/dev/null 2>&1 || true
@@ -145,8 +150,8 @@ jobs:
           set -euxo pipefail
           mkdir -p bootrel
           gh release download "$BOOT_RELEASE" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'boot-*.img' --dir bootrel --clobber
-          BOOTIMG="$(find bootrel -name 'boot-*.img' | head -1)"
+            --pattern 'boot.img' --dir bootrel --clobber
+          BOOTIMG="$(find bootrel -name '*.img' | head -1)"
           test -n "$BOOTIMG"
           file "$BOOTIMG"
           echo "BOOTIMG=$BOOTIMG" >> "$GITHUB_ENV"

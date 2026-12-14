@@ -1,0 +1,191 @@
+name: Build mainline kernel + Android 17 boot image (j2y18lte)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mainline-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARCH: arm64
+  CROSS_COMPILE: aarch64-linux-gnu-
+  SRC: linux_j2y18lte-msm89x7-7.1.3
+  KVER: "7.1.3"
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout builder
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install host tools
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates cpio curl device-tree-compiler \
+            file flex gcc-aarch64-linux-gnu gzip libelf-dev libssl-dev libncurses-dev \
+            python3 rsync unzip zip
+          aarch64-linux-gnu-gcc --version | head -1
+
+      - name: Fetch kernel source (release asset)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          gh release download "source-$KVER" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.zip' --dir . --clobber
+          unzip -q linux_j2y18lte-*.zip
+          test -d "$SRC"
+          du -sh "$SRC"
+
+      - name: Configure kernel (msm8917_defconfig + android17.fragment)
+        run: |
+          set -euxo pipefail
+          cd "$SRC"
+          ./scripts/kconfig/merge_config.sh -m \
+            arch/arm64/configs/msm8917_defconfig ../config/android17.fragment
+          make olddefconfig
+          python3 - <<'EOF'
+          want = {
+            'CONFIG_ANDROID_BINDER_IPC': 'y',
+            'CONFIG_ANDROID_BINDERFS': 'y',
+            'CONFIG_DMABUF_HEAPS': 'y',
+            'CONFIG_DMABUF_HEAPS_SYSTEM': 'y',
+            'CONFIG_PSI': 'y',
+            'CONFIG_MEMCG': 'y',
+            'CONFIG_CGROUP_DEVICE': 'y',
+            'CONFIG_BPF_SYSCALL': 'y',
+            'CONFIG_SECURITY_SELINUX': 'y',
+            'CONFIG_OVERLAY_FS': 'y',
+            'CONFIG_FUSE_FS': 'y',
+            'CONFIG_DM_VERITY': 'y',
+            'CONFIG_USB_CONFIGFS_F_FS': 'y',
+            'CONFIG_SND_SOC_MSM8916_WCD_ANALOG': 'y',
+            'CONFIG_MFD_SM5703': 'y',
+            'CONFIG_DRM_PANEL_SAMSUNG_EA8061S_AMS498QV01': 'y',
+            'CONFIG_MSM_GCC_8917': 'y',
+          }
+          got = {}
+          for line in open('.config'):
+              line = line.strip()
+              if line.startswith('# ') and line.endswith(' is not set'):
+                  got[line[2:-11]] = 'n'
+              elif '=' in line and not line.startswith('#'):
+                  k, v = line.split('=', 1)
+                  got[k] = v
+          bad = {k: (got.get(k), v) for k, v in want.items() if got.get(k) != v}
+          print('checked options:', {k: got.get(k) for k in want})
+          if bad:
+              raise SystemExit('missing kernel options: %s' % bad)
+          EOF
+          cp .config ../build-kernel.config
+          make -s kernelrelease | tee ../build-kernelrelease.txt
+
+      - name: Build kernel Image.gz, modules and device tree
+        run: |
+          set -euxo pipefail
+          cd "$SRC"
+          make -j"$(nproc)" \
+            arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb \
+            Image.gz modules
+          ls -l arch/arm64/boot/Image.gz \
+                arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb
+
+      - name: Install modules + camera blacklist
+        run: |
+          set -euxo pipefail
+          cd "$SRC"
+          ver="$(make -s kernelrelease)"
+          rm -rf out-modules
+          make INSTALL_MOD_PATH="$PWD/out-modules" modules_install
+          rm -f out-modules/lib/modules/*/build out-modules/lib/modules/*/source
+          mkdir -p out-modules/etc/modprobe.d
+          printf '%s\n' \
+            'blacklist qcom-camss' \
+            'blacklist i2c-qcom-cci' \
+            'blacklist hi846' \
+            'blacklist s5k5e3yx' \
+            > out-modules/etc/modprobe.d/camera-blacklist.conf
+          tar -C out-modules -czf "../modules-$ver.tar.gz" \
+            "lib/modules/$ver" etc/modprobe.d/camera-blacklist.conf
+          echo "$ver" > ../build-kernelrelease.txt
+
+      - name: Set up Rust (aarch64-musl) and build init
+        run: |
+          set -euxo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+              sh -s -- -y --profile minimal
+          fi
+          . "$HOME/.cargo/env"
+          rustup target add aarch64-unknown-linux-musl
+          git clone --depth=1 https://github.com/lehoangpro0815-droid/android16-j2pro init-src
+          cd init-src
+          cargo build --bin android16_boot --target aarch64-unknown-linux-musl --release
+          file target/aarch64-unknown-linux-musl/release/android16_boot
+
+      - name: Pack dtb.img (QCDT) and boot.img
+        run: |
+          set -euxo pipefail
+          mkdir -p build
+          python3 tools/mkdtbimg.py \
+            --template vendor/dtb-stock.img \
+            --dtb "$SRC/arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb" \
+            --out build/dtb.img
+          python3 init-src/tools/build_android16_boot.py \
+            --kernel "$SRC/arch/arm64/boot/Image.gz" \
+            --dtb build/dtb.img \
+            --init init-src/target/aarch64-unknown-linux-musl/release/android16_boot \
+            --boot-out build/boot.img
+          cp "$SRC/arch/arm64/boot/Image.gz" build/Image.gz
+          mkdir -p init-src/build
+          cp build/boot.img init-src/build/boot.img
+          ( cd init-src && python3 tools/make_zip.py )
+          cp init-src/build/rikka-os-j2y18lte.zip build/boot-mainline-j2y18lte.zip
+          ls -lh build
+
+      - name: Source information (GPL)
+        run: |
+          set -euxo pipefail
+          {
+            echo "Linux kernel: $KVER (GPL-2.0)"
+            echo "source asset: source-$KVER on $GITHUB_REPOSITORY releases"
+            echo "config: msm8917_defconfig + config/android17.fragment"
+            echo "kernel release: $(cat build-kernelrelease.txt)"
+            echo "workflow commit: $GITHUB_SHA"
+            echo "toolchain: $(aarch64-linux-gnu-gcc --version | head -1)"
+          } | tee build/SOURCE-INFO.txt
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: j2pro-mainline-${{ env.KVER }}-boot
+          path: |
+            build/Image.gz
+            build/dtb.img
+            build/boot.img
+            build/boot-mainline-j2y18lte.zip
+            build/SOURCE-INFO.txt
+            build-kernel.config
+            build-kernelrelease.txt
+            modules-*.tar.gz
+          if-no-files-found: error

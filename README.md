@@ -4,10 +4,19 @@ Mainline **Linux 7.1.3** kernel build for the **Samsung Galaxy J2 Pro 2018**
 (`SM-J250F/G`, `j2y18lte`, Qualcomm MSM8917 / Snapdragon 425) with the kernel
 options a modern **Android 17 / LineageOS 24** arm64 userspace expects.
 
-The kernel tree itself (DTS `msm8917-samsung-j2y18lte`, SM5703 PMIC/charger/
-fuelgauge/vibrator, A96T316AU touchkey, EA8061S/AMS498QV01 panel, msm8917
-defconfig) is attached to the `source-7.1.3` release and is downloaded by the
-workflow, because it is far too large for a git repository.
+The kernel is a **third-party GPL-2.0 tree** and is cloned unmodified from its
+own repository at one pinned commit:
+
+* <https://github.com/youheng7185/linux_j2y18lte>
+* branch `msm89x7/7.1.3`, commit
+  `8bb699b74290241cd47617184f13006bc215e1a4`
+* (fork of <https://github.com/msm89x7-mainline/linux>; contains the
+  `msm8917-samsung-j2y18lte` DTS, SM5703 PMIC/charger/fuelgauge/vibrator,
+  A96T316AU touchkey, EA8061S/AMS498QV01 panel and the msm8917 defconfig)
+
+A byte-identical mirror of the same commit is attached to the `source-7.1.3`
+release of this repository, for use when GitHub is unreachable from the build.
+The workflow never edits a source file — it only generates `.config`.
 
 ## What the workflow produces
 
@@ -100,22 +109,30 @@ or flash `vendor.img` to the vendor partition yourself before/after the zip.
 ## Ghi công & tuân thủ GPL (quan trọng)
 
 * Kernel trong `boot.img` là **GPL-2.0** và được build từ **cây kernel của người
-  khác**, không phải viết trong repo này. Cây nguồn đó được phát hành nguyên vẹn
-  (không sửa một file nguồn nào) ở release:
+  khác**, không phải viết trong repo này. Nguồn chính thức (nguyên vẹn, không
+  sửa một file nào):
 
-  `source-7.1.3` → `linux_j2y18lte-msm89x7-7.1.3.zip`
+  <https://github.com/youheng7185/linux_j2y18lte>
+  branch `msm89x7/7.1.3`, commit
+  `8bb699b74290241cd47617184f13006bc215e1a4`
+
+  (fork của <https://github.com/msm89x7-mainline/linux>). Bản sao y hệt commit
+  đó cũng nằm ở release `source-7.1.3` của repo này:
+
+  `linux_j2y18lte-msm89x7-7.1.3.zip`
   `sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730`
 
   Workflow chỉ sinh `.config` từ `arch/arm64/configs/msm8917_defconfig` +
   `config/android17.fragment`, nên toàn bộ header bản quyền/SPDX của tác giả gốc
   còn nguyên.
 * Khi chia sẻ `boot.img`/zip flash, **phải kèm nguồn tương ứng**: giữ file
-  `GPL-SOURCE.txt` (workflow nhúng sẵn trong zip) trỏ về release trên, hoặc
-  chính link release đó.
-* Ghi công: Linux 7.1.3 (kernel.org), dự án **msm8916-mainline** (MSM8916/8917/
-  8937), DTS j2y18lte © 2023 **Barnabas Czeman**, các driver SM5703/A96T316AU/
-  EA8061S gốc Samsung (GPL-2.0), init Rust + packer từ
-  `lehoangpro0815-droid/android16-j2pro`. Chi tiết ở [`CREDITS.md`](CREDITS.md).
+  `GPL-SOURCE.txt` (workflow nhúng sẵn trong zip) trỏ về repo + commit trên,
+  hoặc chính link release `source-7.1.3`.
+* Ghi công: Linux 7.1.3 (kernel.org), **msm89x7-mainline** & các contributor
+  (MSM8916/8917/8937), DTS j2y18lte © 2023 **Barnabas Czeman**, fix phần cứng
+  SM-J250Y của **udaravima**, các driver SM5703/EA8061S gốc Samsung (GPL-2.0),
+  init Rust + packer từ `lehoangpro0815-droid/android16-j2pro`.
+  Chi tiết ở [`CREDITS.md`](CREDITS.md).
 * **Không** phát hành `vendor.img` (blob độc quyền Samsung/Qualcomm). GSI
   LineageOS 24 trong zip flash là bản **nguyên gốc** của upstream
   (`eyzner/LineageOS-GSI`, tag `lineage-24.0-20261210`, có ghi sha256 + link

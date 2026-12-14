@@ -2,6 +2,19 @@ name: Build mainline kernel + Android 17 boot image (j2y18lte)
 
 on:
   workflow_dispatch:
+    inputs:
+      kernel_repo:
+        description: "Upstream kernel repository (third-party GPL-2.0 tree)"
+        required: false
+        default: "https://github.com/youheng7185/linux_j2y18lte"
+      kernel_ref:
+        description: "Branch to shallow-clone"
+        required: false
+        default: "msm89x7/7.1.3"
+      kernel_commit:
+        description: "Exact commit to build (must be reachable from kernel_ref)"
+        required: false
+        default: "8bb699b74290241cd47617184f13006bc215e1a4"
 
 permissions:
   contents: read
@@ -46,23 +59,28 @@ jobs:
             python3 rsync unzip zip
           aarch64-linux-gnu-gcc --version | head -1
 
-      - name: Fetch kernel source (release asset)
+      - name: Fetch kernel source (upstream repo, pinned commit)
         env:
-          GH_TOKEN: ${{ github.token }}
+          KERNEL_REPO: ${{ inputs.kernel_repo }}
+          KERNEL_REF: ${{ inputs.kernel_ref }}
+          KERNEL_COMMIT: ${{ inputs.kernel_commit }}
         run: |
           set -euxo pipefail
-          gh release download "source-$KVER" --repo "$GITHUB_REPOSITORY" \
-            --pattern '*.zip' --dir . --clobber
-          # Pin the exact third-party kernel tree this build corresponds to.
-          echo "b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730  linux_j2y18lte-msm89x7-7.1.3.zip" \
-            | sha256sum -c -
-          unzip -q linux_j2y18lte-*.zip
-          test -d "$SRC"
-          du -sh "$SRC"
-          # Nothing in the source tree is edited by this workflow: the only
-          # change is the generated .config, so the release asset is the
-          # complete corresponding source for the resulting binaries.
-          find "$SRC" -type f | wc -l
+          # The kernel is a third-party GPL-2.0 tree.  It is cloned from its own
+          # public repository and checked out at one exact commit; no file in it
+          # is patched, so every upstream copyright/license header stays intact.
+          # (A byte-identical mirror of the same commit is also attached to the
+          #  source-7.1.3 release of this repo.)
+          git clone --quiet --depth 1 --branch "$KERNEL_REF" "$KERNEL_REPO" "$SRC"
+          cd "$SRC"
+          if [ "$(git rev-parse HEAD)" != "$KERNEL_COMMIT" ]; then
+            git fetch --quiet --depth 1 origin "$KERNEL_COMMIT"
+            git checkout --quiet FETCH_HEAD
+          fi
+          test "$(git rev-parse HEAD)" = "$KERNEL_COMMIT"
+          git log -1 --format='%H %ad %s' --date=short | tee ../build-kernelsource.txt
+          du -sh .
+          find . -path ./.git -prune -o -type f -print | wc -l
 
       - name: Configure kernel (msm8917_defconfig + android17.fragment)
         run: |
@@ -169,28 +187,42 @@ jobs:
           ls -lh build
 
       - name: Source information (GPL)
+        env:
+          KERNEL_COMMIT: ${{ inputs.kernel_commit }}
         run: |
           set -euxo pipefail
           {
             echo "GPL-2.0 corresponding source notice"
             echo "==================================="
             echo
-            echo "This boot image contains a Linux kernel built from a third-party"
-            echo "kernel tree that is distributed under GPL-2.0 only.  The exact"
-            echo "source of the kernel in this artifact is the release asset"
+            echo "The boot.img in this artifact contains a Linux kernel built from a"
+            echo "third-party kernel tree distributed under GPL-2.0 only."
+            echo
+            echo "Upstream source (primary, unmodified):"
+            echo "  https://github.com/youheng7185/linux_j2y18lte"
+            echo "  branch  msm89x7/7.1.3"
+            echo "  commit  $KERNEL_COMMIT"
+            echo "  $(cat build-kernelsource.txt)"
+            echo
+            echo "That repository is itself a fork of https://github.com/msm89x7-mainline/linux"
+            echo "(Linux 7.1.3 + MSM8916/8917/8937 mainline support); see its CREDITS"
+            echo "and per-file copyright headers for the full authorship chain."
+            echo
+            echo "Mirror of the identical tree (same commit, extra convenience only):"
             echo "  $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/source-$KVER"
             echo "  linux_j2y18lte-msm89x7-7.1.3.zip"
             echo "  sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730"
             echo
-            echo "No source file in that tree was modified by this build; only the"
-            echo "kernel configuration below was generated from"
+            echo "No source file was modified by this build.  The only file generated"
+            echo "into the tree is .config, produced from"
             echo "  arch/arm64/configs/msm8917_defconfig + config/android17.fragment"
-            echo "so all upstream copyright/license headers are intact."
+            echo "so all upstream copyright and SPDX/license headers are intact."
             echo
-            echo "Provenance / credits: Linux 7.1.3 (kernel.org), msm8916-mainline"
-            echo "MSM8916/8917/8937 support, j2y18lte DTS (c) 2023 Barnabas Czeman,"
-            echo "Samsung GPL-2.0 derived SM5703/A96T316AU/EA8061S drivers,"
-            echo "Rust init and boot image packer from"
+            echo "Credits: Linux 7.1.3 (kernel.org), msm89x7-mainline and its"
+            echo "contributors (j2y18lte DTS (c) 2023 Barnabas Czeman), udaravima"
+            echo "SM-J250Y hardware fixes, Samsung GPL-2.0 derived SM5703 charger/"
+            echo "fuelgauge and EA8061S/AMS498QV01 panel drivers; Rust init and boot"
+            echo "image packer from"
             echo "  https://github.com/lehoangpro0815-droid/android16-j2pro"
             echo
             echo "Config:       msm8917_defconfig + config/android17.fragment"

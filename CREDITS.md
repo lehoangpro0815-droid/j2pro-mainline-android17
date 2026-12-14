@@ -3,25 +3,39 @@
 ## Kernel (GPL-2.0)
 
 The kernel binary in `boot.img` / `Image.gz` is built from a **third-party**
-kernel tree that is not included in this git repository because of its size.
-It is published unmodified as the `source-7.1.3` release asset:
+kernel tree that is not included in this git repository. The canonical source
+is the author's own public repository:
+
+* <https://github.com/youheng7185/linux_j2y18lte>
+* branch `msm89x7/7.1.3`, commit
+  `8bb699b74290241cd47617184f13006bc215e1a4`
+* fork of <https://github.com/msm89x7-mainline/linux>
+
+A byte-identical mirror of that commit (same tree, no patches) is attached to
+the `source-7.1.3` release of this repository:
 
 * `linux_j2y18lte-msm89x7-7.1.3.zip`
 * `sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730`
 
-The build workflow does **not** edit any source file; it only generates a
-`.config` from `arch/arm64/configs/msm8917_defconfig` plus
-`config/android17.fragment`. All upstream copyright and SPDX headers are
-therefore preserved exactly as the authors wrote them.
+The build workflow (`build.yml`, step *Fetch kernel source*) shallow-clones the
+repository, checks out the pinned commit and verifies `git rev-parse HEAD`, then
+does **not** edit any source file; it only generates a `.config` from
+`arch/arm64/configs/msm8917_defconfig` plus `config/android17.fragment`. All
+upstream copyright and SPDX headers are therefore preserved exactly as the
+authors wrote them.
 
 Components inside that tree:
 
 * **Linux 7.1.3** — © Linus Torvalds and the kernel contributors, GPL-2.0
   (with the usual Linux-syscall-note), <https://kernel.org>.
-* **msm8916-mainline** — mainline Linux support for Qualcomm MSM8916/MSM8917/
-  MSM8937 and Samsung/Qualcomm boards (the `.ci-prepare.sh`, `.ci-build.sh`,
-  `msm8916_defconfig` layout and most MSM8917 device trees come from this
-  project): <https://github.com/msm8916-mainline/linux>.
+* **msm89x7-mainline** — mainline Linux support for Qualcomm MSM8917/MSM8937/
+  MSM8940, SDM429/439 and QM215 boards; parent of the `linux_j2y18lte` fork and
+  author of the `.ci-prepare.sh` / `msm8917_defconfig` layout and most MSM8917
+  device trees: <https://github.com/msm89x7-mainline/linux>.
+* **youheng7185/linux_j2y18lte** — the fork this build pins, including the
+  j2y18lte port and the SM-J250Y hardware fixes merged from **udaravima**
+  (IST3038H touch coordinates, EA8061S panel wake, vibrator, front flash,
+  accelerometer matrix): <https://github.com/youheng7185/linux_j2y18lte>.
 * **MSM8917 Samsung J2 Pro 2018 DTS** — `arch/arm64/boot/dts/qcom/
   msm8917-samsung-j2y18lte.dts`: © 2023 Barnabas Czeman, GPL-2.0-only.
 * **Samsung downstream-derived drivers** — SM5703 MFD/charger/fuelgauge/

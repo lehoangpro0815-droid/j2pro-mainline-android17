@@ -277,20 +277,30 @@ jobs:
           ===================================
 
           The boot.img in this zip contains a Linux kernel built from a
-          third-party kernel tree distributed under GPL-2.0 only.  The exact
-          corresponding source is this repository's release asset
+          third-party kernel tree distributed under GPL-2.0 only.
+
+          Upstream source (primary, unmodified):
+            https://github.com/youheng7185/linux_j2y18lte
+            branch  msm89x7/7.1.3
+            commit  8bb699b74290241cd47617184f13006bc215e1a4
+          That tree is a fork of https://github.com/msm89x7-mainline/linux
+          (Linux 7.1.3 + MSM8916/8917/8937 mainline); its CREDITS file and
+          per-file headers carry the full authorship chain.
+
+          Mirror of the identical commit (convenience):
             https://github.com/lehoangpro0815-droid/j2pro-mainline-android17/releases/tag/source-7.1.3
             linux_j2y18lte-msm89x7-7.1.3.zip
             sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730
 
-          No source file in that tree was modified by the build; only the
-          kernel configuration was generated from
+          No source file was modified by the build; the only generated file is
+          .config, produced from
             arch/arm64/configs/msm8917_defconfig + config/android17.fragment
 
-          Provenance / credits: Linux 7.1.3 (kernel.org), msm8916-mainline,
-          j2y18lte DTS (c) 2023 Barnabas Czeman, Samsung GPL-2.0 derived
-          SM5703/A96T316AU/EA8061S drivers, Rust init and boot image packer
-          from https://github.com/lehoangpro0815-droid/android16-j2pro
+          Credits: Linux 7.1.3 (kernel.org), msm89x7-mainline contributors
+          (j2y18lte DTS (c) 2023 Barnabas Czeman), udaravima SM-J250Y fixes,
+          Samsung GPL-2.0 derived SM5703 and EA8061S/AMS498QV01 drivers;
+          Rust init and boot image packer from
+          https://github.com/lehoangpro0815-droid/android16-j2pro
 
           The system image in this zip is an upstream LineageOS 24.0 GSI
           (see NOTICE.txt).  It is not built from this repository.
@@ -309,8 +319,12 @@ jobs:
                         other free licenses; the image is redistributed unmodified
                         here together with this notice.  Check the upstream
                         release for union of licenses and source.
-          boot.img    : Linux 7.1.3 mainline (GPL-2.0), built from the
-                        source-7.1.3 release asset of this repository.
+          boot.img    : Linux 7.1.3 mainline (GPL-2.0), built from
+                        https://github.com/youheng7185/linux_j2y18lte
+                        branch msm89x7/7.1.3, commit
+                        8bb699b74290241cd47617184f13006bc215e1a4 (unmodified);
+                        a byte-identical mirror is attached to the
+                        source-7.1.3 release of this repository.
           vendor.img  : NOT included.  Build it yourself from your own handset
                         (proprietary Samsung/Qualcomm blobs).  The update-binary
                         flashes vendor.img automatically if you add one to the zip.

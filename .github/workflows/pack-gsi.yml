@@ -117,6 +117,26 @@ jobs:
           print("OK: ext4 image fits the system partition")
           EOF
 
+          # Which ABIs does this GSI ship?  The vendor.img of this handset is
+          # 32-bit (Android 14, VNDK 34), so a 64-bit-only system image cannot
+          # execute any of its HALs.
+          for f in system/bin/linker system/bin/linker64 system/lib/libc.so system/lib64/libc.so; do
+            out="/tmp/$(echo "$f" | tr '/' '_').abi"
+            rm -f "$out"
+            debugfs -R "dump /$f $out" "$IMG" >/dev/null 2>&1 || true
+            if [ -s "$out" ]; then
+              printf '%-24s %s\n' "$f" "$(file -b "$out")"
+            else
+              printf '%-24s MISSING\n' "$f"
+            fi
+          done | tee abi-report.txt
+          {
+            echo "### GSI ABI report"
+            echo '```'
+            cat abi-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Fetch boot image from the kernel release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -24,25 +24,26 @@ does **not** edit any source file; it only generates a `.config` from
 upstream copyright and SPDX headers are therefore preserved exactly as the
 authors wrote them.
 
-Components inside that tree:
+### Who wrote what (developers and *their* sources)
 
-* **Linux 7.1.3** — © Linus Torvalds and the kernel contributors, GPL-2.0
-  (with the usual Linux-syscall-note), <https://kernel.org>.
-* **msm89x7-mainline** — mainline Linux support for Qualcomm MSM8917/MSM8937/
-  MSM8940, SDM429/439 and QM215 boards; parent of the `linux_j2y18lte` fork and
-  author of the `.ci-prepare.sh` / `msm8917_defconfig` layout and most MSM8917
-  device trees: <https://github.com/msm89x7-mainline/linux>.
-* **youheng7185/linux_j2y18lte** — the fork this build pins, including the
-  j2y18lte port and the SM-J250Y hardware fixes merged from **udaravima**
-  (IST3038H touch coordinates, EA8061S panel wake, vibrator, front flash,
-  accelerometer matrix): <https://github.com/youheng7185/linux_j2y18lte>.
-* **MSM8917 Samsung J2 Pro 2018 DTS** — `arch/arm64/boot/dts/qcom/
-  msm8917-samsung-j2y18lte.dts`: © 2023 Barnabas Czeman, GPL-2.0-only.
-* **Samsung downstream-derived drivers** — SM5703 MFD/charger/fuelgauge/
-  regulator/vibrator, ABOV A96T316AU touch key, Samsung EA8061S/AMS498QV01
-  panel, Imagis IST3038H touchscreen, etc.: GPL-2.0-only, derived from
-  Samsung's GPL kernel release for the SM-J250F and from the upstream
-  mainline drivers they are based on.
+The tree we pin is maintained by **youheng7185**, who took it from
+**msm89x7-mainline**, which in turn forked **msm8916-mainline**, which is
+mainline Linux from **kernel.org**. Every contributor below is credited with
+the upstream project their work came from.
+
+| Developer | Work in this kernel | Their source |
+|---|---|---|
+| **youheng7185** (`lapchong`, youheng7185@gmail.com) | maintains <https://github.com/youheng7185/linux_j2y18lte>; the j2y18lte port itself: modem / BAM-DMUX / Venus / WCNSS bring-up, ABOV A96T316AU touch key, STK3013 proximity, K2HH accelerometer, HI-846 rear camera, audio ADSP + sound nodes, defconfig work | forked from **msm89x7-mainline/linux** |
+| **msm89x7-mainline** project | MSM8917 / MSM8937 / MSM8940 / SDM429 / SDM439 / QM215 mainline support, `msm8917_defconfig` and `.ci-prepare.sh` layout, most MSM8917 device trees, j2y18lte base port | <https://codeberg.org/msm89x7-mainline/linux> (GitHub mirror <https://github.com/msm89x7-mainline/linux>), forked from **msm8916-mainline/linux** |
+| **msm8916-mainline** project | original MSM8916/8917/8937 mainline bring-up, board DT scaffolding, Samsung MSM8916 devices | <https://github.com/msm8916-mainline/linux>, on top of **Linux 7.1.3** from <https://kernel.org> |
+| **Barnabas Czeman** | `arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dts` © 2023, GPL-2.0-only | msm8916-mainline tree |
+| **kaito** (user@email.com) | SM5703 MFD / charger / fuelgauge / regulator drivers, SM5703+Bluetooth DT wiring, sound / QCOM DSP nodes | contributed to **youheng7185/linux_j2y18lte** |
+| **dkwifwdic** (Artem Kravchenko, kravcenkoartem2013@gmail.com) | Samsung EA8061S / AMS498QV01 panel initialisation, J2 Pro display + GPU enablement, MSM8917 GPU devfreq/clocks | contributed to **youheng7185/linux_j2y18lte** |
+| **Udara Vimarsha** (`udaravima`, udaravima@gmail.com) | IST3038H (Imagis) burst-read touch coordinates + clientdata fix, EA8061S cold-init/green-tint and screen-unblank fix, vibrator, front flash, accelerometer matrix, S5K5E3YX front camera | contributed to **youheng7185/linux_j2y18lte** |
+
+The drivers above are GPL-2.0-only and are derived partly from Samsung's GPL
+kernel release for the SM-J250F and partly from the upstream mainline drivers
+they are based on; the in-file copyright/SPDX headers are kept untouched.
 
 ## Boot image tooling
 

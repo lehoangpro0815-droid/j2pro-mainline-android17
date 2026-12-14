@@ -296,9 +296,29 @@ jobs:
           .config, produced from
             arch/arm64/configs/msm8917_defconfig + config/android17.fragment
 
-          Credits: Linux 7.1.3 (kernel.org), msm89x7-mainline contributors
-          (j2y18lte DTS (c) 2023 Barnabas Czeman), udaravima SM-J250Y fixes,
-          Samsung GPL-2.0 derived SM5703 and EA8061S/AMS498QV01 drivers;
+          Kernel developers and the source each of them came from:
+            youheng7185 (lapchong)  maintains youheng7185/linux_j2y18lte and wrote most
+                                    of the j2y18lte port (modem/BAM-DMUX/Venus/WCNSS,
+                                    A96T316AU touch key, STK3013 proximity, K2HH accel,
+                                    HI-846 rear camera, audio ADSP).  His source:
+                                    msm89x7-mainline/linux
+            msm89x7-mainline        MSM8917/37/40, SDM429/439, QM215 mainline support,
+                                    msm8917_defconfig, CI, most MSM8917 DTS.
+                                    Its source: codeberg.org/msm89x7-mainline/linux
+                                    (GitHub mirror msm89x7-mainline/linux), forked from
+                                    msm8916-mainline/linux
+            msm8916-mainline        original MSM8916/8917/8937 mainline bring-up.
+                                    Its source: github.com/msm8916-mainline/linux, on
+                                    top of Linux 7.1.3 (kernel.org)
+            Barnabas Czeman         msm8917-samsung-j2y18lte.dts (c) 2023, from
+                                    msm8916-mainline
+            kaito                   SM5703 MFD/charger/fuelgauge/regulator, sound/DSP
+                                    nodes (contributed to linux_j2y18lte)
+            dkwifwdic (A. Kravchenko) EA8061S/AMS498QV01 panel, display+GPU enable,
+                                    MSM8917 GPU devfreq (contributed to linux_j2y18lte)
+            Udara Vimarsha         IST3038H touch coords, EA8061S wake/green-tint fix,
+                                    vibrator, front flash, accel matrix, S5K5E3YX front
+                                    camera (contributed to linux_j2y18lte)
           Rust init and boot image packer from
           https://github.com/lehoangpro0815-droid/android16-j2pro
 

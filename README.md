@@ -128,11 +128,28 @@ or flash `vendor.img` to the vendor partition yourself before/after the zip.
 * Khi chia sẻ `boot.img`/zip flash, **phải kèm nguồn tương ứng**: giữ file
   `GPL-SOURCE.txt` (workflow nhúng sẵn trong zip) trỏ về repo + commit trên,
   hoặc chính link release `source-7.1.3`.
-* Ghi công: Linux 7.1.3 (kernel.org), **msm89x7-mainline** & các contributor
-  (MSM8916/8917/8937), DTS j2y18lte © 2023 **Barnabas Czeman**, fix phần cứng
-  SM-J250Y của **udaravima**, các driver SM5703/EA8061S gốc Samsung (GPL-2.0),
-  init Rust + packer từ `lehoangpro0815-droid/android16-j2pro`.
-  Chi tiết ở [`CREDITS.md`](CREDITS.md).
+* **Tên dev & nguồn của dev đó** (đầy đủ ở [`CREDITS.md`](CREDITS.md)):
+  * **youheng7185** (`lapchong`) — maintainer của
+    `github.com/youheng7185/linux_j2y18lte`, viết phần lớn port j2y18lte
+    (modem/BAM-DMUX/Venus/WCNSS, touchkey A96T316AU, proximity STK3013,
+    accel K2HH, camera sau HI-846, audio ADSP). Nguồn của dev này:
+    fork từ **msm89x7-mainline/linux**.
+  * **msm89x7-mainline** — nền tảng mainline cho MSM8917/37/40, SDM429/439,
+    QM215, `msm8917_defconfig`, CI, hầu hết DTS MSM8917. Nguồn của dev này:
+    `codeberg.org/msm89x7-mainline/linux` (mirror GitHub), fork từ
+    **msm8916-mainline/linux**.
+  * **msm8916-mainline** — bring-up mainline MSM8916/8917/8937 ban đầu. Nguồn:
+    `github.com/msm8916-mainline/linux`, dựa trên **Linux 7.1.3** (kernel.org).
+  * **Barnabas Czeman** — DTS `msm8917-samsung-j2y18lte` © 2023 (từ
+    msm8916-mainline).
+  * **kaito** — driver SM5703 MFD/charger/fuelgauge/regulator, node sound/QCOM
+    DSP (đóng góp cho linux_j2y18lte).
+  * **dkwifwdic** (Artem Kravchenko) — panel EA8061S/AMS498QV01, enable
+    display+GPU, devfreq GPU MSM8917 (đóng góp cho linux_j2y18lte).
+  * **Udara Vimarsha** (`udaravima`) — toạ độ touch IST3038H, fix EA8061S
+    wake/green tint, vibrator, flash trước, ma trận accel, camera trước
+    S5K5E3YX (đóng góp cho linux_j2y18lte).
+  * Init Rust + boot packer: `lehoangpro0815-droid/android16-j2pro`.
 * **Không** phát hành `vendor.img` (blob độc quyền Samsung/Qualcomm). GSI
   LineageOS 24 trong zip flash là bản **nguyên gốc** của upstream
   (`eyzner/LineageOS-GSI`, tag `lineage-24.0-20261210`, có ghi sha256 + link

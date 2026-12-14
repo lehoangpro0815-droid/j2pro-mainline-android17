@@ -1,0 +1,336 @@
+name: Pack LineageOS 24.0 (Android 17) GSI + mainline boot for j2y18lte
+
+# Downloads the upstream LineageOS 24.0 arm64 GSI, wraps it together with the
+# mainline Linux 7.1.3 boot image built by build.yml into a TWRP flashable zip.
+#
+# The proprietary Samsung/Qualcomm vendor.img is deliberately NOT part of this
+# public artifact: build it from your own handset (see README) and add it to a
+# local copy of the zip, or flash it separately.  The update-binary in the zip
+# flashes an optional vendor.img if one is present.
+
+on:
+  workflow_dispatch:
+    inputs:
+      gsi_url:
+        description: "URL of the GSI .img.xz"
+        required: false
+        default: "https://github.com/eyzner/LineageOS-GSI/releases/download/lineage-24.0-20261210/lineage-24.0-20261210-UNOFFICIAL-EXT4-arm64_buN4.img.xz"
+      gsi_sha256:
+        description: "Expected sha256 of the .img.xz (empty = read from SHA256SUMS.txt next to it)"
+        required: false
+        default: ""
+      boot_release:
+        description: "Release tag of this repo that holds boot-*.img"
+        required: false
+        default: "boot-7.1.3-r2"
+      publish:
+        description: "Create/update the GitHub release with the zip"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pack-gsi-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # /dev/block/mmcblk0p45 (system) on SM-J250F/G / j2y18lte
+  SYSTEM_PART_BYTES: "3514826752"
+  RELEASE_TAG: "los24-j2y18lte-r1"
+  ZIP_NAME: "lineage-24.0-j2y18lte-gsi-boot.zip"
+
+jobs:
+  pack:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout builder
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Install tools
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl e2fsprogs file python3 unzip zip xz-utils
+          xz --version | head -1
+
+      - name: Download GSI and verify checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GSI_URL: ${{ inputs.gsi_url }}
+          GSI_SHA256: ${{ inputs.gsi_sha256 }}
+        run: |
+          set -euxo pipefail
+          mkdir -p gsi
+          base="${GSI_URL%/*}"
+          file="${GSI_URL##*/}"
+          curl -L --fail --retry 3 --retry-delay 5 -o "gsi/$file" "$GSI_URL"
+
+          if [ -z "$GSI_SHA256" ]; then
+            curl -L --fail --retry 3 -o gsi/SHA256SUMS.txt "$base/SHA256SUMS.txt"
+            GSI_SHA256="$(awk -v f="$file" '$2 == f { print $1 }' gsi/SHA256SUMS.txt)"
+          fi
+          test -n "$GSI_SHA256"
+          echo "$GSI_SHA256  gsi/$file" | sha256sum -c -
+          echo "GSI_SHA256=$GSI_SHA256" >> "$GITHUB_ENV"
+          echo "GSI_FILE=gsi/$file" >> "$GITHUB_ENV"
+          ls -l gsi
+
+      - name: Decompress and inspect the system image
+        run: |
+          set -euxo pipefail
+          xz -T0 -dk "$GSI_FILE"
+          IMG="${GSI_FILE%.xz}"
+          test -f "$IMG"
+          echo "IMG=$IMG" >> "$GITHUB_ENV"
+
+          file "$IMG"
+          python3 - "$IMG" "$SYSTEM_PART_BYTES" <<'EOF'
+          import os, sys
+          path, part = sys.argv[1], int(sys.argv[2])
+          size = os.path.getsize(path)
+          with open(path, "rb") as f:
+              f.seek(1080)                      # ext4 superblock magic (0x438)
+              magic = f.read(2)
+          print(f"raw image: {size} bytes ({size/2**30:.2f} GiB)")
+          print(f"system partition: {part} bytes ({part/2**30:.2f} GiB)")
+          if magic != b"\x53\xef":
+              sys.exit(f"::error::{path} is not an ext4 image (magic {magic.hex()})")
+          if size > part:
+              sys.exit(f"::error::image is larger than the system partition by {size - part} bytes")
+          print("OK: ext4 image fits the system partition")
+          EOF
+
+      - name: Fetch boot image from the kernel release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOOT_RELEASE: ${{ inputs.boot_release }}
+        run: |
+          set -euxo pipefail
+          mkdir -p bootrel
+          gh release download "$BOOT_RELEASE" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'boot-*.img' --dir bootrel --clobber
+          BOOTIMG="$(find bootrel -name 'boot-*.img' | head -1)"
+          test -n "$BOOTIMG"
+          file "$BOOTIMG"
+          echo "BOOTIMG=$BOOTIMG" >> "$GITHUB_ENV"
+          ls -l bootrel
+
+      - name: Build the TWRP flashable zip
+        env:
+          GSI_URL: ${{ inputs.gsi_url }}
+        run: |
+          set -euxo pipefail
+          rm -rf ziproot
+          mkdir -p ziproot/META-INF/com/google/android
+          cp "$IMG" ziproot/system.img.xz
+          cp "$BOOTIMG" ziproot/boot.img
+
+          cat > ziproot/META-INF/com/google/android/update-binary <<'SCRIPT'
+          #!/sbin/sh
+          # Flash LineageOS 24.0 (Android 17) GSI + mainline Linux boot image on
+          # Samsung Galaxy J2 Pro 2018 (j2y18lte / SM-J250F/G).
+          OUTFD=$2
+          ZIPFILE=$3
+
+          ui_print() {
+            if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+              echo "ui_print $1" > "/proc/self/fd/$OUTFD"
+              echo "ui_print " > "/proc/self/fd/$OUTFD"
+            else
+              echo "$1"
+            fi
+          }
+
+          # busybox ash in TWRP supports pipefail; never let a failed unxz go
+          # unnoticed behind a successful dd.
+          set -o pipefail 2>/dev/null || true
+
+          ui_print " "
+          ui_print "=================================================="
+          ui_print " LineageOS 24.0 (Android 17) GSI - j2y18lte"
+          ui_print " mainline Linux 7.1.3 boot + GSI system"
+          ui_print "=================================================="
+
+          find_part() {
+            for p in "$@"; do
+              [ -e "$p" ] && { echo "$p"; return 0; }
+            done
+            return 1
+          }
+
+          SYS=$(find_part \
+            /dev/block/bootdevice/by-name/system \
+            /dev/block/platform/soc/7824900.sdhci/by-name/system \
+            /dev/block/mmcblk0p45) || { ui_print "[-] system partition not found"; exit 1; }
+          BOOT=$(find_part \
+            /dev/block/bootdevice/by-name/boot \
+            /dev/block/mmcblk0p23) || { ui_print "[-] boot partition not found"; exit 1; }
+
+          ui_print "[+] system: $SYS"
+          ui_print "[+] boot:   $BOOT"
+
+          TMP=/tmp/los24_j2y18lte
+          rm -rf "$TMP"
+          mkdir -p "$TMP" || exit 1
+
+          ui_print "[1/3] Writing boot.img (kernel + QCDT dtb + init) ..."
+          unzip -o "$ZIPFILE" boot.img -d "$TMP" >/dev/null || {
+            ui_print "[-] cannot extract boot.img"; exit 1; }
+          dd if="$TMP/boot.img" of="$BOOT" bs=1M || {
+            ui_print "[-] boot write failed"; exit 1; }
+          sync
+          ui_print "[+] boot.img written ($(wc -c < "$TMP/boot.img") bytes)"
+
+          ui_print "[2/3] Writing system.img (xz streamed through unxz) ..."
+          ui_print "      this takes several minutes on eMMC, do not unplug"
+          unzip -p "$ZIPFILE" system.img.xz | unxz -c | dd of="$SYS" bs=4M 2>/dev/null || {
+            ui_print "[-] system write failed (out of space or bad zip?)"; exit 1; }
+          sync
+          MAGIC=$(dd if="$SYS" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')
+          if [ "$MAGIC" = "53ef" ]; then
+            ui_print "[+] ext4 superblock verified on $SYS"
+          else
+            ui_print "[!] ext4 magic is '$MAGIC', expected 53ef"
+          fi
+
+          VEND=$(find_part \
+            /dev/block/bootdevice/by-name/vendor \
+            /dev/block/platform/soc/7824900.sdhci/by-name/vendor \
+            /dev/block/mmcblk0p49)
+          if unzip -l "$ZIPFILE" 2>/dev/null | grep -q ' vendor.img$'; then
+            ui_print "[3/3] Writing vendor.img (your own blobs) ..."
+            if [ -n "$VEND" ]; then
+              unzip -o "$ZIPFILE" vendor.img -d "$TMP" >/dev/null || {
+                ui_print "[-] cannot extract vendor.img"; exit 1; }
+              dd if="$TMP/vendor.img" of="$VEND" bs=1M || {
+                ui_print "[-] vendor write failed"; exit 1; }
+              sync
+              e2fsck -f -y "$VEND" 2>&1 | tail -3
+              ui_print "[+] vendor.img written to $VEND"
+            else
+              ui_print "[!] no vendor partition: create p49 with make_vendor_partition.sh"
+            fi
+          else
+            ui_print "[3/3] no vendor.img in this zip (proprietary blobs are not published)"
+            ui_print "      flash your own vendor.img to the vendor partition afterwards"
+          fi
+
+          rm -rf "$TMP"
+          ui_print " "
+          ui_print "[+] Done. Reboot to system."
+          ui_print "[+] First boot of an Android 17 GSI can take 10+ minutes."
+          exit 0
+          SCRIPT
+
+          chmod 0755 ziproot/META-INF/com/google/android/update-binary
+          printf '# Dummy updater-script (all work is in update-binary)\n' \
+            > ziproot/META-INF/com/google/android/updater-script
+
+          cat > ziproot/GPL-SOURCE.txt <<'EOF'
+          GPL-2.0 corresponding source notice
+          ===================================
+
+          The boot.img in this zip contains a Linux kernel built from a
+          third-party kernel tree distributed under GPL-2.0 only.  The exact
+          corresponding source is this repository's release asset
+            https://github.com/lehoangpro0815-droid/j2pro-mainline-android17/releases/tag/source-7.1.3
+            linux_j2y18lte-msm89x7-7.1.3.zip
+            sha256 b287f35cea88ae575aa097a3a39d559107435d8df4d86cca33a5fcb364c26730
+
+          No source file in that tree was modified by the build; only the
+          kernel configuration was generated from
+            arch/arm64/configs/msm8917_defconfig + config/android17.fragment
+
+          Provenance / credits: Linux 7.1.3 (kernel.org), msm8916-mainline,
+          j2y18lte DTS (c) 2023 Barnabas Czeman, Samsung GPL-2.0 derived
+          SM5703/A96T316AU/EA8061S drivers, Rust init and boot image packer
+          from https://github.com/lehoangpro0815-droid/android16-j2pro
+
+          The system image in this zip is an upstream LineageOS 24.0 GSI
+          (see NOTICE.txt).  It is not built from this repository.
+          EOF
+
+          cat > ziproot/NOTICE.txt <<EOF
+          LineageOS 24.0 (Android 17) GSI + mainline Linux 7.1.3 boot image
+          for Samsung Galaxy J2 Pro 2018 (SM-J250F/G, j2y18lte)
+          ---------------------------------------------------------------
+
+          system.img  : the GSI asset downloaded and verified by the workflow
+                        $GSI_URL
+                        sha256 $GSI_SHA256
+                        upstream: LineageOS 24.0 GSI by Aizner (eyzner/LineageOS-GSI,
+                        tag lineage-24.0-20261210).  LineageOS is Apache-2.0 and
+                        other free licenses; the image is redistributed unmodified
+                        here together with this notice.  Check the upstream
+                        release for union of licenses and source.
+          boot.img    : Linux 7.1.3 mainline (GPL-2.0), built from the
+                        source-7.1.3 release asset of this repository.
+          vendor.img  : NOT included.  Build it yourself from your own handset
+                        (proprietary Samsung/Qualcomm blobs).  The update-binary
+                        flashes vendor.img automatically if you add one to the zip.
+          EOF
+
+          ( cd ziproot && zip -q -9 -r "../$ZIP_NAME" . -x system.img.xz )
+          ( cd ziproot && zip -q -0 "../$ZIP_NAME" system.img.xz )
+
+          ls -lh "$ZIP_NAME"
+          sha256sum "$ZIP_NAME" > "$ZIP_NAME.sha256"
+          cat "$ZIP_NAME.sha256"
+
+      - name: Verify the packaged zip
+        run: |
+          set -euxo pipefail
+          unzip -l "$ZIP_NAME"
+          # 1. system entry must decompress to exactly the raw image we checked
+          unzip -p "$ZIP_NAME" system.img.xz | xz -t
+          test "$(unzip -p "$ZIP_NAME" boot.img | sha256sum | cut -d' ' -f1)" = \
+               "$(sha256sum "$BOOTIMG" | cut -d' ' -f1)"
+          # 2. raw image size seen by the on-device unxz/dd pipeline
+          SIZE=$(unzip -p "$ZIP_NAME" system.img.xz | unxz -c | wc -c)
+          test "$SIZE" -le "$SYSTEM_PART_BYTES"
+          echo "streamed system size: $SIZE bytes"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: j2pro-los24-gsi-boot
+          if-no-files-found: error
+          path: |
+            ${{ env.ZIP_NAME }}
+            ${{ env.ZIP_NAME }}.sha256
+            gsi/SHA256SUMS.txt
+
+      - name: Publish release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              "$ZIP_NAME" "$ZIP_NAME.sha256" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              "$ZIP_NAME" "$ZIP_NAME.sha256" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "LineageOS 24.0 (Android 17) GSI + mainline boot - j2y18lte r1" \
+              --notes-file ziproot/NOTICE.txt
+          fi

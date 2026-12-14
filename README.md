@@ -32,9 +32,14 @@ pinctrl, RPM regulators, WCNSS wifi/bt, modem, CAMSS, mdss panel, touch, sensors
 
 ## Flash order (TWRP)
 
+The ready-made combination is the **LineageOS 24.0 GSI + mainline boot** zip
+produced by `.github/workflows/pack-gsi.yml` (see next section). Manual order:
+
 1. `Wipe → Format Data` if you are switching from another ROM.
-2. Install `boot-mainline-j2y18lte.zip` (or flash `boot.img` to *Boot*).
-3. Install the system image (LineageOS 24 / Android 17 GSI) separately.
+2. Create the vendor partition (once) with `make_vendor_partition.sh` and write
+   your own `vendor.img` to `/dev/block/bootdevice/by-name/vendor` (p49).
+3. Install `lineage-24.0-j2y18lte-gsi-boot.zip` (GSI system + `boot.img`), or
+   install `boot-mainline-j2y18lte.zip` and the system image separately.
 4. Vendor: the Android vendor partition is **built on your own machine from your
    own device** (`vendor.img`, proprietary Samsung/Qualcomm blobs — not part of
    this repo), e.g.
@@ -43,11 +48,45 @@ pinctrl, RPM regulators, WCNSS wifi/bt, modem, CAMSS, mdss panel, touch, sensors
    mke2fs -t ext4 -b 4096 -L vendor -O ^has_journal -d vendor_root vendor.img 512M
    ```
 
+The Rust init tries the real vendor partition first
+(`/dev/block/bootdevice/by-name/vendor`, p49) and falls back to
+`/data/vendor.img` (loop mount) for installs that did not repartition.
+
+## LineageOS 24.0 (Android 17) GSI flash set
+
+`pack-gsi.yml` (Actions → *Pack LineageOS 24.0 (Android 17) GSI + mainline boot*)
+downloads an upstream LineageOS 24 arm64 GSI, verifies its `sha256`, checks that
+the raw ext4 image fits the 3,514,826,752-byte system partition, and wraps it
+with the `boot.img` from the `boot-7.1.3-r2` release into
+`lineage-24.0-j2y18lte-gsi-boot.zip`:
+
+| Entry | Contents |
+|---|---|
+| `system.img.xz` | LineageOS 24.0 (Android 17) GSI, stored unmodified (xz) |
+| `boot.img` | mainline Linux 7.1.3 kernel + QCDT dtb + Rust init |
+| `update-binary` | streams `unxz → dd` into the system partition, writes boot, flashes `vendor.img` if present |
+| `GPL-SOURCE.txt`, `NOTICE.txt` | kernel corresponding-source pointer and GSI attribution |
+
+`update-binary` defaults: system `/dev/block/bootdevice/by-name/system` (p45),
+boot `/dev/block/bootdevice/by-name/boot`, vendor `by-name/vendor` (p49, if the
+zip contains `vendor.img`).
+
+The public zip deliberately **does not contain `vendor.img`** (proprietary
+blobs). Add your own vendor image to a local copy if you want a single zip:
+
+```sh
+zip -0 lineage-24.0-j2y18lte-gsi-boot-full.zip vendor.img
+```
+
+or flash `vendor.img` to the vendor partition yourself before/after the zip.
+
+
 ## Reality check for LineageOS 24 (Android 17)
 
-* This repository builds the **kernel + boot image** only. A LineageOS 24 tree is
-  not part of it (a full `repo sync` needs ~250 GB and the device has no
-  LineageOS device tree for MSM8917/mainline yet).
+* This repository builds the **kernel + boot image** and packages an upstream
+  **LineageOS 24 GSI** into a flashable zip. A full LineageOS 24 tree is not part
+  of it (a full `repo sync` needs ~250 GB and the device has no LineageOS device
+  tree for MSM8917/mainline yet).
 * LineageOS 24 is an Android 17 userspace. Android 17 assumes a much newer
   kernel than 3.18; this mainline 7.1.3 kernel is the right direction, but the
   Samsung Android vendor HALs (`libgralloc`, `hwcomposer`, `ION`, `kgsl`,
@@ -77,8 +116,10 @@ pinctrl, RPM regulators, WCNSS wifi/bt, modem, CAMSS, mdss panel, touch, sensors
   8937), DTS j2y18lte © 2023 **Barnabas Czeman**, các driver SM5703/A96T316AU/
   EA8061S gốc Samsung (GPL-2.0), init Rust + packer từ
   `lehoangpro0815-droid/android16-j2pro`. Chi tiết ở [`CREDITS.md`](CREDITS.md).
-* **Không** phát hành `vendor.img` (blob độc quyền Samsung/Qualcomm) và không
-  phát hành system image AOSP/LineageOS trong repo này.
+* **Không** phát hành `vendor.img` (blob độc quyền Samsung/Qualcomm). GSI
+  LineageOS 24 trong zip flash là bản **nguyên gốc** của upstream
+  (`eyzner/LineageOS-GSI`, tag `lineage-24.0-20261210`, có ghi sha256 + link
+  nguồn trong `NOTICE.txt`), không chỉnh sửa.
 
 ## License
 

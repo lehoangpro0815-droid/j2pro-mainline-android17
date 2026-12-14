@@ -43,8 +43,13 @@ Components inside that tree:
 
 * Samsung/Qualcomm proprietary `vendor.img` blobs — you must build
   `vendor.img` yourself from your own handset (see README).
-* AOSP / LineageOS GSI or system images — download those from their own
-  publishers and keep their notices.
+* The System UI / HAL side is an upstream **LineageOS 24.0 (Android 17) GSI**
+  by Aizner (`eyzner/LineageOS-GSI`, tag `lineage-24.0-20261210`, EXT4
+  `arm64_buN4`, sha256 `ba4dceea7c5275c2bb3769bb171f6c3a5df676f22de19a9c0a75bc14b168b02b`).
+  `pack-gsi.yml` redistributes that image **unmodified** together with its
+  `NOTICE.txt`/sha256 and a link to the upstream release; LineageOS itself is
+  licensed under Apache-2.0 and other free licenses. Download it from upstream
+  if you prefer to keep this repository kernel-only.
 
 If you redistribute `boot.img` or the flashable zip, keep this file and
 `build/SOURCE-INFO.txt` (also embedded in the zip as `GPL-SOURCE.txt`), and

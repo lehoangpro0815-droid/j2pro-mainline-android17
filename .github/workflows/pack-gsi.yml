@@ -22,7 +22,7 @@ on:
       boot_release:
         description: "Release tag of this repo that holds boot-*.img"
         required: false
-        default: "boot-7.1.3-r2"
+        default: "boot-7.1.3-r3"
       publish:
         description: "Create/update the GitHub release with the zip"
         type: boolean
@@ -389,6 +389,12 @@ jobs:
             gh release upload "$RELEASE_TAG" \
               "$ZIP_NAME" "$ZIP_NAME.sha256" \
               --repo "$GITHUB_REPOSITORY" --clobber
+            # Re-uploading assets does not touch the release body, so refresh the
+            # notes too; otherwise the GPL/provenance text on the release page
+            # goes stale as soon as the workflow changes.
+            gh release edit "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes-file ziproot/NOTICE.txt
           else
             gh release create "$RELEASE_TAG" \
               "$ZIP_NAME" "$ZIP_NAME.sha256" \

@@ -26,7 +26,10 @@ permissions:
 
 jobs:
   inspect:
-    runs-on: ubuntu-22.04
+    # ubuntu-24.04 is the current LTS runner image.  Nothing in this job needs
+    # the 22.04 image: it installs its own toolchain from apt and never relies
+    # on the preinstalled Android SDK/NDK of the runner.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     steps:

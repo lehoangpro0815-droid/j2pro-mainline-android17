@@ -63,16 +63,21 @@ SM-J250F/G is a **non-Treble** device: the stock GPT has no `vendor` partition,
 so `/vendor` has to be synthesised at boot. The Rust init therefore tries, in
 order:
 
-1. a real `p49` partition (only present if you repartitioned with
+1. **the free tail of the system partition** — the GSI only occupies
+   3,122,057,216 of the 3,514,826,752 bytes of p45, so `update-binary` writes a
+   352 MiB `vendor.img` at the first MiB boundary after the system filesystem.
+   The GSI stays byte-identical, nothing is stored in `/data`, and it survives
+   `Format Data`. At boot the init reads the ext4 superblock of p45, derives the
+   same offset and loop-mounts the slice as `/vendor`.
+2. a real `p49` partition (only present if you repartitioned with
    `make_vendor_partition.sh`),
-2. `/data/vendor.img` — an ext4 image loop-mounted as `/vendor` (default; no
-   repartitioning needed). `pack-gsi` writes the image there automatically when
-   the zip contains `vendor.img` and no p49 exists.
-3. `/data/vendor/` — a plain directory with `etc/`, `lib/`, `bin/`, ... that is
+3. `/data/vendor.img` — an ext4 image loop-mounted as `/vendor` (used when the
+   image does not fit the tail),
+4. `/data/vendor/` — a plain directory with `etc/`, `lib/`, `bin/`, ... that is
    bind-mounted read-only as `/vendor`; update the blobs with `adb push`
-   instead of re-imaging 512 MiB.
+   instead of re-imaging the image.
 
-A `Format Data` deletes both `/data` variants, so re-flash the zip (or push the
+A `Format Data` deletes the `/data` variants, so re-flash the zip (or push the
 blobs again) afterwards. Repartitioning is optional, and is the only way to get
 a "real" vendor partition.
 

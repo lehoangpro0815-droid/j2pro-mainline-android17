@@ -252,12 +252,35 @@ jobs:
               e2fsck -f -y "$VEND" 2>&1 | tail -3
               ui_print "[+] vendor.img written to $VEND"
             else
-              ui_print "[!] zip has vendor.img but no vendor partition (p49)"
-              ui_print "    run make_vendor_partition.sh first, then re-flash"
+              # j2y18lte is not a Treble device: the stock partition table has
+              # no vendor partition at all.  Instead of forcing a repartition,
+              # drop the image in /data and let the Rust init loop-mount it as
+              # /vendor (it already does that when p49 is absent).
+              ui_print "      no vendor partition on this handset -> /data/vendor.img"
+              if [ -d /data ] && [ -w /data ]; then
+                VNEED=$(unzip -l "$ZIPFILE" vendor.img | awk 'NR==4 {print int(($1 + 1023) / 1024)}')
+                VFREE=$(df -k /data 2>/dev/null | awk 'NR==2 {print $4}')
+                if [ -n "$VFREE" ] && [ "$VFREE" -lt "$VNEED" ]; then
+                  ui_print "[-] /data has ${VFREE} KiB free, vendor.img needs ${VNEED} KiB"
+                  exit 1
+                fi
+                unzip -p "$ZIPFILE" vendor.img > /data/vendor.img || {
+                  ui_print "[-] cannot write /data/vendor.img"; exit 1; }
+                chmod 0644 /data/vendor.img
+                sync
+                ui_print "[+] /data/vendor.img written (init mounts it as /vendor)"
+                ui_print "    note: a Format Data deletes it, re-flash or adb push it again"
+              else
+                ui_print "[!] no vendor partition and /data is not mounted"
+                ui_print "    flash with /data mounted, or push vendor.img to /data/vendor.img"
+              fi
             fi
           else
             ui_print "[2/3] no vendor.img in this zip (proprietary blobs are not published)"
-            ui_print "      flash your own vendor.img to the vendor partition afterwards"
+            ui_print "      this handset has no vendor partition: after flashing, either"
+            ui_print "        adb push vendor.img /data/vendor.img   (init loop-mounts it)"
+            ui_print "      or unzip the blobs to /data/vendor/     (init bind-mounts it),"
+            ui_print "      or repartition once with make_vendor_partition.sh (p49)."
           fi
 
           ui_print "[3/3] Writing boot.img (kernel + QCDT dtb + Rust init) ..."

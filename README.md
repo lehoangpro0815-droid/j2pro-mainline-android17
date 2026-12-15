@@ -47,21 +47,34 @@ The ready-made combination is the **LineageOS 24.0 GSI + mainline boot** zip
 produced by `.github/workflows/pack-gsi.yml` (see next section). Manual order:
 
 1. `Wipe → Format Data` if you are switching from another ROM.
-2. Create the vendor partition (once) with `make_vendor_partition.sh` and write
-   your own `vendor.img` to `/dev/block/bootdevice/by-name/vendor` (p49).
-3. Install `lineage-24.0-j2y18lte-gsi-boot.zip` (GSI system + `boot.img`), or
+2. Install `lineage-24.0-j2y18lte-gsi-boot.zip` (GSI system + `boot.img`), or
    install `boot-mainline-j2y18lte.zip` and the system image separately.
-4. Vendor: the Android vendor partition is **built on your own machine from your
-   own device** (`vendor.img`, proprietary Samsung/Qualcomm blobs — not part of
+3. Vendor: the vendor blobs are **built on your own machine from your own
+   device** (`vendor.img`, proprietary Samsung/Qualcomm blobs — not part of
    this repo), e.g.
 
    ```sh
    mke2fs -t ext4 -b 4096 -L vendor -O ^has_journal -d vendor_root vendor.img 512M
    ```
 
-The Rust init tries the real vendor partition first
-(`/dev/block/bootdevice/by-name/vendor`, p49) and falls back to
-`/data/vendor.img` (loop mount) for installs that did not repartition.
+### This handset has no vendor partition
+
+SM-J250F/G is a **non-Treble** device: the stock GPT has no `vendor` partition,
+so `/vendor` has to be synthesised at boot. The Rust init therefore tries, in
+order:
+
+1. a real `p49` partition (only present if you repartitioned with
+   `make_vendor_partition.sh`),
+2. `/data/vendor.img` — an ext4 image loop-mounted as `/vendor` (default; no
+   repartitioning needed). `pack-gsi` writes the image there automatically when
+   the zip contains `vendor.img` and no p49 exists.
+3. `/data/vendor/` — a plain directory with `etc/`, `lib/`, `bin/`, ... that is
+   bind-mounted read-only as `/vendor`; update the blobs with `adb push`
+   instead of re-imaging 512 MiB.
+
+A `Format Data` deletes both `/data` variants, so re-flash the zip (or push the
+blobs again) afterwards. Repartitioning is optional, and is the only way to get
+a "real" vendor partition.
 
 ## LineageOS 24.0 (Android 17) GSI flash set
 
@@ -80,8 +93,11 @@ system APEX packages and publishes the `by-name` aliases `fs_mgr` expects) into
 | `GPL-SOURCE.txt`, `NOTICE.txt` | kernel corresponding-source pointer and GSI attribution |
 
 `update-binary` defaults: system `/dev/block/bootdevice/by-name/system` (p45),
-boot `/dev/block/bootdevice/by-name/boot`, vendor `by-name/vendor` (p49, if the
-zip contains `vendor.img`).
+boot `/dev/block/bootdevice/by-name/boot`. If the zip contains `vendor.img` it
+is streamed into `by-name/vendor` (p49) when that partition exists, otherwise
+it is written to `/data/vendor.img`, which init loop-mounts as `/vendor`.
+Nothing is unpacked into the ramdisk tmpfs, so a 1.5 GiB handset does not run
+out of RAM mid-flash.
 
 The public zip deliberately **does not contain `vendor.img`** (proprietary
 blobs). Add your own vendor image to a local copy if you want a single zip:

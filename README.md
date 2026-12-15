@@ -68,7 +68,8 @@ The Rust init tries the real vendor partition first
 `pack-gsi.yml` (Actions → *Pack LineageOS 24.0 (Android 17) GSI + mainline boot*)
 downloads an upstream LineageOS 24 arm64 GSI, verifies its `sha256`, checks that
 the raw ext4 image fits the 3,514,826,752-byte system partition, and wraps it
-with the `boot.img` from the `boot-7.1.3-r2` release into
+with the `boot.img` from the `boot-7.1.3-r3` release (Rust init that mounts the
+system APEX packages and publishes the `by-name` aliases `fs_mgr` expects) into
 `lineage-24.0-j2y18lte-gsi-boot.zip`:
 
 | Entry | Contents |

@@ -237,9 +237,16 @@ jobs:
           if unzip -l "$ZIPFILE" 2>/dev/null | grep -q ' vendor.img$'; then
             ui_print "[2/3] Writing vendor.img (your own blobs) ..."
             if [ -n "$VEND" ]; then
-              unzip -o "$ZIPFILE" vendor.img -d "$TMP" >/dev/null || {
-                ui_print "[-] cannot extract vendor.img"; exit 1; }
-              dd if="$TMP/vendor.img" of="$VEND" bs=1M || {
+              # Stream the image straight into the partition: extracting 512 MiB
+              # into the ramdisk tmpfs first can run out of RAM on a 1.5 GiB
+              # handset, and it costs a full extra copy.
+              VSIZE=$(unzip -l "$ZIPFILE" vendor.img | awk 'NR==4 {print $1}')
+              PSIZE=$(blockdev --getsize64 "$VEND" 2>/dev/null || echo 0)
+              if [ "$PSIZE" -gt 0 ] && [ "$VSIZE" -gt "$PSIZE" ]; then
+                ui_print "[-] vendor.img ($VSIZE B) larger than $VEND ($PSIZE B)"
+                exit 1
+              fi
+              unzip -p "$ZIPFILE" vendor.img | dd of="$VEND" bs=1M || {
                 ui_print "[-] vendor write failed"; exit 1; }
               sync
               e2fsck -f -y "$VEND" 2>&1 | tail -3

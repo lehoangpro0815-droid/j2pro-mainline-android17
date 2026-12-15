@@ -117,6 +117,14 @@ jobs:
           print("OK: ext4 image fits the system partition")
           EOF
 
+          # The image only fills part of p45.  The vendor image is written into
+          # the remaining tail, at the first MiB boundary after the filesystem,
+          # so the blobs live inside the system partition itself and the GSI
+          # stays byte-identical.
+          TAIL=$(python3 -c "import os; s=os.path.getsize('$IMG'); print((s + 1048575) // 1048576 * 1048576)")
+          echo "VENDOR_TAIL_OFFSET=$TAIL" >> "$GITHUB_ENV"
+          echo "vendor tail offset: $TAIL (partition ends at $SYSTEM_PART_BYTES)"
+
           # Layout of the image root (system-as-root GSI: /system/bin/..., some
           # legacy images: /bin/...).
           debugfs -R "ls -l /" "$IMG" 2>/dev/null | tee root-listing.txt
@@ -214,6 +222,10 @@ jobs:
           ui_print "[+] system: $SYS"
           ui_print "[+] boot:   $BOOT"
 
+          # TWRP may have auto-mounted /system; a raw write into p45 while the
+          # ext4 is mounted corrupts the metadata.
+          umount /system 2>/dev/null || umount /system_root 2>/dev/null || true
+
           TMP=/tmp/los24_j2y18lte
           rm -rf "$TMP"
           mkdir -p "$TMP" || exit 1
@@ -252,27 +264,48 @@ jobs:
               e2fsck -f -y "$VEND" 2>&1 | tail -3
               ui_print "[+] vendor.img written to $VEND"
             else
-              # j2y18lte is not a Treble device: the stock partition table has
-              # no vendor partition at all.  Instead of forcing a repartition,
-              # drop the image in /data and let the Rust init loop-mount it as
-              # /vendor (it already does that when p49 is absent).
-              ui_print "      no vendor partition on this handset -> /data/vendor.img"
-              if [ -d /data ] && [ -w /data ]; then
+              # This handset has no vendor partition (non-Treble stock table).
+              # Put the blobs in the unused tail of the system partition: the
+              # GSI only occupies part of p45, so nothing in /data is needed and
+              # the system image itself is not modified.
+              VSIZE=$(unzip -l "$ZIPFILE" vendor.img | awk 'NR==4 {print $1}')
+              PSIZE=$(blockdev --getsize64 "$SYS" 2>/dev/null || echo 0)
+              TOFF=@VENDOR_TAIL_OFFSET@
+              ui_print "      no vendor partition -> tail of the system partition"
+              ui_print "      vendor.img $VSIZE B at offset $TOFF, partition $PSIZE B"
+              if [ "$TOFF" -gt 0 ] && [ "$PSIZE" -gt 0 ] && [ $((TOFF + VSIZE)) -le "$PSIZE" ]; then
+                unzip -p "$ZIPFILE" vendor.img | dd of="$SYS" bs=1M \
+                  seek=$((TOFF / 1048576)) conv=notrunc || {
+                  ui_print "[-] vendor write failed"; exit 1; }
+                sync
+                # offset is MiB aligned: read one MiB from there, then the
+                # ext4 magic at +1080.  (skip with bs=1 would read 3 GiB.)
+                VMAGIC=$(dd if="$SYS" bs=1M skip=$((TOFF / 1048576)) count=1 2>/dev/null \
+                  | dd bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')
+                if [ "$VMAGIC" = "53ef" ]; then
+                  ui_print "[+] vendor written inside the system partition (ext4 ok)"
+                  ui_print "    the Rust init loop-mounts it as /vendor at boot"
+                else
+                  ui_print "[!] vendor magic is '$VMAGIC', expected 53ef"
+                fi
+              elif [ -d /data ] && [ -w /data ]; then
+                # Image too large for the tail: fall back to /data.
                 VNEED=$(unzip -l "$ZIPFILE" vendor.img | awk 'NR==4 {print int(($1 + 1023) / 1024)}')
                 VFREE=$(df -k /data 2>/dev/null | awk 'NR==2 {print $4}')
                 if [ -n "$VFREE" ] && [ "$VFREE" -lt "$VNEED" ]; then
                   ui_print "[-] /data has ${VFREE} KiB free, vendor.img needs ${VNEED} KiB"
                   exit 1
                 fi
+                ui_print "[!] vendor.img does not fit the tail, using /data/vendor.img"
                 unzip -p "$ZIPFILE" vendor.img > /data/vendor.img || {
                   ui_print "[-] cannot write /data/vendor.img"; exit 1; }
                 chmod 0644 /data/vendor.img
                 sync
                 ui_print "[+] /data/vendor.img written (init mounts it as /vendor)"
-                ui_print "    note: a Format Data deletes it, re-flash or adb push it again"
               else
-                ui_print "[!] no vendor partition and /data is not mounted"
-                ui_print "    flash with /data mounted, or push vendor.img to /data/vendor.img"
+                ui_print "[!] vendor.img fits neither the tail nor /data"
+                ui_print "    shrink it with: resize2fs vendor.img 352M"
+                exit 1
               fi
             fi
           else
@@ -298,6 +331,9 @@ jobs:
           exit 0
           SCRIPT
 
+          sed -i "s/@VENDOR_TAIL_OFFSET@/${VENDOR_TAIL_OFFSET:-0}/" \
+            ziproot/META-INF/com/google/android/update-binary
+          grep -n 'TOFF=' ziproot/META-INF/com/google/android/update-binary
           chmod 0755 ziproot/META-INF/com/google/android/update-binary
           printf '# Dummy updater-script (all work is in update-binary)\n' \
             > ziproot/META-INF/com/google/android/updater-script
